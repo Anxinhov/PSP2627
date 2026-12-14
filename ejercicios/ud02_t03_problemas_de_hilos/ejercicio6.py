@@ -1,55 +1,47 @@
-import queue
 import threading
 import time
 import random
+import queue
+import multiprocessing
 
-CAPACIDAD = 5
-buffer_compartido = queue.Queue(maxsize=CAPACIDAD)
+BUFFER_SIZE = 50
+contador = 0
+cola_segura = queue.Queue(maxsize=BUFFER_SIZE) 
+lock= multiprocessing.Lock()
 
-
-lock_buffer = threading.Lock() 
-
-
-condicion = threading.Condition(lock_buffer) 
-
-def productor():
+def productor_queue():
     for i in range(1, 51):
-        time.sleep(random.uniform(0.1, 0.5))
-        elemento = f"Producto_{i}"
+        time.sleep(random.uniform(0.1, 0.5)) 
+        elemento = f"Tarea_{i}"
         
-        buffer_compartido.put(elemento)
-        print(f"[Productor Q]  Producido: {elemento}. Tamaño actual: {buffer_compartido.qsize()}")
+        cola_segura.put(elemento)
+        print(f"[Productor Q]  Producido: {elemento}. Tamaño actual: {cola_segura.qsize()}") 
 
-    elemento = "fin"
-    buffer_compartido.put(elemento)
-    elemento = "fin 2"
-    buffer_compartido.put(elemento)
-def consumidor():
+def consumidor_queue(id_cons):
+    global contador
     while True:
-        time.sleep(random.uniform(0.5, 1.5))
-        buffer_compartido.get()
-        elemento=buffer_compartido.get()
-        if(elemento == "fin"):
-            break
-        print(f"[Consumidor] Consumido: {elemento}. Tamaño: {buffer_compartido.qsize()}")
-        elemento = buffer_compartido.get()
-        if(elemento == "fin"):
-            break
-        print(f"[Consumidor] Consumido: {elemento}. Tamaño: {buffer_compartido.qsize()}") 
-    print("Aplicacion terminada")
+        with lock:
+            if (contador == 50):
+                print(f"No quedan elementos por consumir. Terminé  [trabajador {id_cons}]")
+                break
+
+            print(f"[Consumidor Q_{id_cons}] Procesando: {cola_segura.get()}")
+            time.sleep(random.uniform(0.1, 0.5))
+            contador += 1
+        
+        
 
 if __name__ == "__main__":
-    h_prod = threading.Thread(target=productor)
-    h_cons1 = threading.Thread(target=consumidor)
-    h_cons2 = threading.Thread(target=consumidor)
-    h_cons3 = threading.Thread(target=consumidor)
-
-    h_prod.start()
-    h_cons1.start()
-    h_cons2.start()
-    h_cons3.start()
+    h_prod = threading.Thread(target=productor_queue, name="Prod")
     
-    h_prod.join()
-    h_cons1.join()
-    h_cons2.join()
-    h_cons3.join()
+    h_prod.start()
+
+    trabajadores = [] 
+
+    for i in range(1, 4):
+        t = threading.Thread(target=consumidor_queue, args=(i,))
+        t.start()
+        trabajadores.append(t)
+
+    for t in trabajadores:
+        t.join()
