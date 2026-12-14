@@ -5,48 +5,45 @@ from collections import deque
 
 CAPACIDAD = 5
 buffer_compartido = deque(maxlen=CAPACIDAD)
-
-
-lock_buffer = threading.Lock() 
-
-
-condicion = threading.Condition(lock_buffer) 
+candado_compartido = threading.Lock()
+condicionEnsamblador = threading.Condition(candado_compartido) 
+condicionEmpaquetador = threading.Condition(candado_compartido)
+SENTINEL = None
 
 def productor():
     for i in range(1, 11):
         time.sleep(random.uniform(0.1, 0.5))
         elemento = f"Producto_{i}"
         
-        with condicion: 
+        with condicionEnsamblador: 
             while len(buffer_compartido) == CAPACIDAD:
                 print(f"[Productor] Buffer lleno ({CAPACIDAD}/{CAPACIDAD}). Esperando espacio...")
-                condicion.wait()
+                condicionEnsamblador.wait()
             buffer_compartido.append(elemento)
             print(f"[Productor] Producido: {elemento}. Tamaño: {len(buffer_compartido)}")
             
-            condicion.notify()
-    elemento = "fin"
-    buffer_compartido.append(elemento)
-    elemento = "fin 2"
-    buffer_compartido.append(elemento)
+            condicionEmpaquetador.notify()
+
+    buffer_compartido.append(SENTINEL)
+    buffer_compartido.append(SENTINEL)
 def consumidor():
     while True:
         time.sleep(random.uniform(0.5, 1.5))
 
-        with condicion:
+        with condicionEmpaquetador:
             while len(buffer_compartido) < 2:
                 print(f"[Consumidor] Buffer con menos de dos productos. Esperando datos...")
-                condicion.wait()
+                condicionEmpaquetador.wait()
             
             elemento = buffer_compartido.popleft()
-            if(elemento == "fin"):
+            if(elemento == SENTINEL):
                 break
             print(f"[Consumidor] Consumido: {elemento}. Tamaño: {len(buffer_compartido)}")
             elemento = buffer_compartido.popleft()
-            if(elemento == "fin"):
+            if(elemento == SENTINEL):
                             break
             print(f"[Consumidor] Consumido: {elemento}. Tamaño: {len(buffer_compartido)}")
-            condicion.notify() 
+            condicionEnsamblador.notify() 
     print("Aplicacion terminada")
 
 if __name__ == "__main__":
@@ -58,4 +55,3 @@ if __name__ == "__main__":
     
     h_prod.join()
     h_cons1.join()
-
